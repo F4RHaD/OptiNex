@@ -24,6 +24,7 @@ export interface UnderlyingRow {
   ins_code: string;
   symbol: string;
   name: string;
+  isin: string;
   last_price: number;
   close_price: number;
   yesterday_price: number;
@@ -44,6 +45,8 @@ export interface UnderlyingRow {
   call_score: number;
   put_score: number;
   signal: SignalKind;
+  /** Plain-Persian evidence lines behind the signal. */
+  reasons: string[];
   option_count: number;
   options_day_value_toman: number;
 }
@@ -51,6 +54,7 @@ export interface UnderlyingRow {
 export interface OptionRow {
   ins_code: string;
   symbol: string;
+  isin: string;
   kind: "call" | "put" | string;
   underlying_symbol: string;
   ua_ins_code: string;

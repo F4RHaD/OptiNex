@@ -9,12 +9,13 @@ export interface Column<T> {
 }
 
 export default function SortableTable<T extends object>({
-  columns, rows, initialSort, rowKey,
+  columns, rows, initialSort, rowKey, onRowClick,
 }: {
   columns: Column<T>[];
   rows: T[];
   initialSort?: { key: string; dir: 1 | -1 };
   rowKey: (row: T) => string;
+  onRowClick?: (row: T) => void;
 }) {
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(initialSort ?? null);
   const sorted = useMemo(() => {
@@ -46,7 +47,7 @@ export default function SortableTable<T extends object>({
       </thead>
       <tbody>
         {sorted.map((r) => (
-          <tr key={rowKey(r)}>
+          <tr key={rowKey(r)} className={onRowClick ? "clickable" : undefined} onClick={() => onRowClick?.(r)}>
             {columns.map((c) => (
               <td key={c.key} className={c.align === "end" ? "num" : undefined}>{c.render(r)}</td>
             ))}

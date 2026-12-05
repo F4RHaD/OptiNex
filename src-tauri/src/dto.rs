@@ -25,6 +25,8 @@ pub struct UnderlyingRow {
     pub symbol: String,
     /// Full name (lVal30).
     pub name: String,
+    /// ISIN code (cIsin) — used to build the Mofid technical-chart deep link.
+    pub isin: String,
     /// آخرین قیمت
     pub last_price: f64,
     /// قیمت پایانی
@@ -65,6 +67,8 @@ pub struct UnderlyingRow {
     pub put_score: f64,
     /// Signal label derived from scores.
     pub signal: SignalKind,
+    /// Human-readable evidence lines behind the signal (queue + flow + persona).
+    pub reasons: Vec<String>,
     /// Number of active option contracts on this underlying.
     pub option_count: u32,
     /// Daily value of ALL option contracts on this underlying, Toman.
@@ -94,6 +98,8 @@ pub struct OptionRow {
     pub ins_code: String,
     /// Option symbol (lVal18AFC_C/_P).
     pub symbol: String,
+    /// ISIN of the option contract (for the Mofid chart deep link).
+    pub isin: String,
     /// "call" | "put".
     pub kind: String,
     /// Underlying symbol.

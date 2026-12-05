@@ -252,3 +252,170 @@ pub fn signal_label(call_score: f64, put_score: f64) -> crate::dto::SignalKind {
     }
     // note: per-capita/buyer-power thresholds are applied upstream as row filters
 }
+
+/// Persian digit conversion for evidence lines (خوانایی اعداد فارسی در UI).
+fn fa_num(x: f64) -> String {
+    // Rust has no `,` grouping in format strings — group manually with a thin separator.
+    let rounded = format!("{:.0}", x);
+    let grouped = group_thousands(&rounded);
+    grouped
+        .chars()
+        .map(|c| match c {
+            '0' => '۰',
+            '1' => '۱',
+            '2' => '۲',
+            '3' => '۳',
+            '4' => '۴',
+            '5' => '۵',
+            '6' => '۶',
+            '7' => '۷',
+            '8' => '۸',
+            '9' => '۹',
+            _ => c,
+        })
+        .collect()
+}
+
+/// Insert Persian thousands separators into a plain integer string (RTL-safe: "۱۲٬۳۴۵").
+fn group_thousands(s: &str) -> String {
+    let neg = s.starts_with('-');
+    let digits: String = s.trim_start_matches('-').chars().filter(|c| c.is_ascii_digit()).collect();
+    let mut out = String::new();
+    let n = digits.len();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (n - i) % 3 == 0 {
+            out.push('٬');
+        }
+        out.push(c);
+    }
+    if out.is_empty() {
+        out.push('0');
+    }
+    format!("{}{}", if neg { "−" } else { "" }, out)
+}
+
+/// Toman → human scale (میلیارد/میلیون تومان) for evidence lines.
+fn fa_toman(toman: f64) -> String {
+    let a = toman.abs();
+    if a >= 1e9 {
+        format!("{} میلیارد تومان", fa_num(toman / 1e9))
+    } else if a >= 1e6 {
+        format!("{} میلیون تومان", fa_num(toman / 1e6))
+    } else if a >= 1e3 {
+        format!("{} هزار تومان", fa_num(toman / 1e3))
+    } else {
+        format!("{} تومان", fa_num(toman))
+    }
+}
+
+/// Persona name in Persian for evidence lines.
+fn persona_fa(side: FlowSide) -> &'static str {
+    match side {
+        FlowSide::Individual => "حقیقی",
+        FlowSide::Legal => "حقوقی",
+        FlowSide::Combined => "حقیقی+حقوقی",
+    }
+}
+
+/// Build the plain-language evidence lines behind a row's signal.
+/// Only *observed* facts appear: queue state vs its recent average, net money flow
+/// vs the daily average, and per-capita / buyer power. No line is emitted when the
+/// evidence is flat, so quiet stocks stay quiet.
+pub fn reasons(
+    buy_q: f64,
+    sell_q: f64,
+    buy_hist: &[f64],
+    sell_hist: &[f64],
+    net_flow: f64,
+    day_value: f64,
+    avg_value: f64,
+    per_capita: f64,
+    buyer_power: f64,
+    side: FlowSide,
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let persona = persona_fa(side);
+
+    // ── Queue evidence (صف خرید/فروش) ─────────────────────────────
+    let avg_buy = buy_hist.iter().sum::<f64>() / buy_hist.len().max(1) as f64;
+    let avg_sell = sell_hist.iter().sum::<f64>() / sell_hist.len().max(1) as f64;
+
+    if buy_q > 0.0 {
+        // Buy queue present: how does it compare with its recent average?
+        if avg_buy > 0.0 && buy_q < avg_buy * 0.7 {
+            out.push(format!(
+                "صف خرید {} سهم — در حال جمع‌شدن: از میانگین اخیر ({}) پایین‌تر آمده",
+                fa_num(buy_q),
+                fa_num(avg_buy)
+            ));
+        } else if avg_buy > 0.0 && buy_q > avg_buy * 1.3 {
+            out.push(format!(
+                "صف خرید {} سهم — در حال تقویت: از میانگین اخیر ({}) بالاتر رفته",
+                fa_num(buy_q),
+                fa_num(avg_buy)
+            ));
+        } else if avg_buy <= 0.0 {
+            out.push(format!("صف خرید تازه تشکیل شده: {} سهم در صف خرید", fa_num(buy_q)));
+        }
+    }
+    if sell_q > 0.0 {
+        if avg_sell > 0.0 && sell_q > avg_sell * 1.3 {
+            out.push(format!(
+                "صف فروش {} سهم — در حال سنگین‌شدن: از میانگین اخیر ({}) بالاتر رفته",
+                fa_num(sell_q),
+                fa_num(avg_sell)
+            ));
+        } else if avg_sell <= 0.0 {
+            out.push(format!("صف فروش تازه تشکیل شده: {} سهم در صف فروش", fa_num(sell_q)));
+        }
+    }
+    if buy_q <= 0.0 && sell_q <= 0.0 && !buy_hist.is_empty() {
+        // There WAS a queue earlier but it's gone now — ask side cleared.
+        if avg_buy > 0.0 {
+            out.push(format!(
+                "صف خرید تخلیه شد (میانگین اخیر {}) — تقاضا مصرف/پر شد",
+                fa_num(avg_buy)
+            ));
+        }
+        if avg_sell > 0.0 {
+            out.push(format!(
+                "صف فروش تخلیه شد (میانگین اخیر {}) — فشار عرضه جذب شد",
+                fa_num(avg_sell)
+            ));
+        }
+    }
+
+    // ── Money-flow evidence (جریان پول) ───────────────────────────
+    if net_flow.abs() >= 1e9 {
+        // significant: ≥ 1 میلیارد تومان
+        let dir = if net_flow > 0.0 { "ورود" } else { "خروج" };
+        out.push(format!(
+            "{} {} ({})",
+            dir,
+            persona,
+            fa_toman(net_flow)
+        ));
+        if avg_value > 0.0 && day_value > avg_value * 2.0 {
+            out.push(format!(
+                "ارزش معاملات امروز {} برابر میانگین روزانه — پول هوشمند فعال",
+                fa_num(day_value / avg_value)
+            ));
+        }
+    }
+
+    // ── Persona quality (سرانه و قدرت) ────────────────────────────
+    if per_capita >= 1.5 && buyer_power >= 1.5 {
+        out.push(format!(
+            "سرانه خریدار {}× فروشنده و قدرت خریدار {}× — خریداران حقیقی سنگین‌تر",
+            fa_num(per_capita),
+            fa_num(buyer_power)
+        ));
+    } else if per_capita > 0.0 && per_capita <= 0.67 {
+        out.push(format!(
+            "سرانه فروشنده {}× خریدار — فروشندگان حقیقی قوی‌تر",
+            fa_num(1.0 / per_capita.max(1e-9))
+        ));
+    }
+
+    out
+}

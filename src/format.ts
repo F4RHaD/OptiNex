@@ -20,5 +20,9 @@ export const faMoney = (toman: number) => {
 
 export const faPct = (n: number) => `${faFixed(n, 1)}٪`;
 
-// Persian weekday for the status bar (Jalali-friendly labels).
-export const faClock = (iso: string) => toFa(iso);
+/// Signed percent with Persian digits — "‎+۲.۳٪" / "−۱.۱٪".
+export const faPctSigned = (n: number) =>
+  `${n > 0 ? "+" : n < 0 ? "−" : ""}${faFixed(Math.abs(n), 1)}٪`;
+
+/// Clock label (HH:MM) from a "HH:MM:SS" backend string.
+export const faClock = (iso: string) => toFa((iso || "").split(":").slice(0, 2).join(":"));

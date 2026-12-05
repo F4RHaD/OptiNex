@@ -24,6 +24,7 @@ pub struct UnderlyingAgg {
     ua_code: String,
     ua_name_str: String,
     ua_symbol: String,
+    ua_isin: String,
     last: f64,
     close: f64,
     yesterday: f64,
@@ -59,6 +60,7 @@ impl Radar {
                     .unwrap_or("")
                     .to_string(),
                 ua_symbol: String::new(),
+                ua_isin: String::new(),
                 last: 0.0,
                 close: 0.0,
                 yesterday: 0.0,
@@ -84,11 +86,20 @@ impl Radar {
                 let strike = engine::num(row.get("strikePrice"));
                 let dte = row.get("remainedDay").and_then(|v| v.as_i64()).unwrap_or(0);
                 let kind = if side == "C" { "call" } else { "put" };
+                // Option ISIN (for the Mofid chart deep link); chain may expose it per side,
+                // fall back to empty and let the frontend link the underlying chart instead.
+                let opt_isin = row
+                    .get(format!("isinCode_{side}"))
+                    .or_else(|| row.get(format!("cIsin_{side}")))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
 
                 agg.option_value_rial += value_rial;
                 agg.options.push(OptionRow {
                     ins_code,
                     symbol,
+                    isin: opt_isin,
                     kind: kind.to_string(),
                     underlying_symbol: agg.ua_name_str.clone(),
                     ua_ins_code: agg.ua_code.clone(),
@@ -132,6 +143,7 @@ impl Radar {
                 .await;
             if let Ok(v) = &ident {
                 agg.ua_symbol = v.get("lVal18AFC").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                agg.ua_isin = v.get("cIsin").and_then(|x| x.as_str()).unwrap_or("").to_string();
             }
 
             // Daily history (cached per day in SQLite).
@@ -211,6 +223,20 @@ impl Radar {
             let buy_hist: Vec<f64> = snaps.iter().map(|s| s.buy_queue_volume).collect();
             let sell_hist: Vec<f64> = snaps.iter().map(|s| s.sell_queue_volume).collect();
 
+            // Evidence lines built before the verdict consumes the history vectors (move order).
+            let reasons = engine::reasons(
+                buy_q,
+                sell_q,
+                &buy_hist,
+                &sell_hist,
+                net_flow,
+                day_value_toman,
+                avg_value,
+                per_capita,
+                buyer_power,
+                settings.flow_side,
+            );
+
             let verdict = engine::verdict(
                 &engine::FlowInput {
                     net_flow_toman: net_flow,
@@ -238,6 +264,7 @@ impl Radar {
                 ins_code: ua_code.clone(),
                 symbol: agg.ua_symbol.clone(),
                 name: agg.ua_name_str.clone(),
+                isin: agg.ua_isin.clone(),
                 last_price: agg.last,
                 close_price: agg.close,
                 yesterday_price: agg.yesterday,
@@ -258,6 +285,7 @@ impl Radar {
                 call_score: verdict.call_score,
                 put_score: verdict.put_score,
                 signal: engine::signal_label(verdict.call_score, verdict.put_score),
+                reasons,
                 option_count: agg.options.len() as u32,
                 options_day_value_toman: agg.option_value_rial / RIAL_PER_TOMAN,
             });
