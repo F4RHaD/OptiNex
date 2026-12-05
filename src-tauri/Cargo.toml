@@ -1,6 +1,6 @@
 [package]
 name = "optinex"
-version = "1.1.0"
+version = "1.1.1"
 description = "OptiNex — Smart Option Radar for TSETMC (Call/Put buyers)"
 authors = ["OptiNex"]
 edition = "2021"

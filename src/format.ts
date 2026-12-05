@@ -3,11 +3,13 @@ const faDigits = ["۰","۱","۲","۳","۴","۵","۶","۷","۸","۹"];
 export const toFa = (s: string | number) =>
   String(s).replace(/\d/g, (d) => faDigits[+d]);
 
+// Group with the Persian thousands separator (٬ U+066C) so numbers read
+// consistently with the backend's reason lines ("۱٬۵۰۰٬۰۰۰").
 export const faInt = (n: number) =>
-  toFa(Math.round(n).toLocaleString("en-US"));
+  toFa(Math.round(n).toLocaleString("en-US")).replace(/,/g, "٬");
 
 export const faFixed = (n: number, d = 2) =>
-  toFa(n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
+  toFa(n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })).replace(/,/g, "٬");
 
 // Toman magnitudes: میلیارد / میلیون
 export const faMoney = (toman: number) => {

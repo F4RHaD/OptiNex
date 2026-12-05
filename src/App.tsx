@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import type { RadarUpdate, Settings, UnderlyingRow, OptionRow } from "./types";
-import { getDashboard, getSettings, saveSettings, triggerRefresh, openChart } from "./api";
+import { getDashboard, getSettings, saveSettings, triggerRefresh, openChart, hasTauri } from "./api";
 import { faInt, faFixed, faMoney, faPctSigned, toFa } from "./format";
 import SortableTable, { Column } from "./SortableTable";
 import { SignalCard, DetailsPanel, ScoreBar, signalBadge, Skeleton } from "./Signal";
@@ -56,7 +56,9 @@ export default function App() {
 
   const st = data?.status;
   const led = st ? (st.state === "online" ? "on" : st.state === "offline" ? "off" : st.state === "degraded" ? "deg" : "closed") : "closed";
-  const stateFa = st
+  const stateFa = !hasTauri && data
+    ? "حالت آزمایشی (داده فرضی)"
+    : st
     ? ({ online: "آنلاین", offline: "قطع اتصال", degraded: `اتصال ضعیف (${toFa(st.consecutive_failures)} خطا)`, market_closed: "بازار بسته" }[st.state])
     : "در حال اتصال…";
 
@@ -93,7 +95,7 @@ export default function App() {
     { key: "val", title: "ارزش روز", render: (r) => <span className="num">{faMoney(r.day_value_toman)}</span>, sortVal: (r) => r.day_value_toman },
     { key: "dte", title: "سررسید", render: (r) => <span className="num">{toFa(r.days_to_expiry)} روز</span>, sortVal: (r) => r.days_to_expiry },
     { key: "oi", title: "موقعیت باز", render: (r) => <span className="num">{faInt(r.open_interest)}</span>, sortVal: (r) => r.open_interest },
-    { key: "chart", title: "نمودار", render: (r) => r.isin ? <button className="mini" onClick={() => openChart(r.isin, r.symbol).catch(() => {})}>↗</button> : null },
+    { key: "chart", title: "نمودار", render: (r) => r.isin ? <button className="mini" onClick={(e) => { e.stopPropagation(); openChart(r.isin, r.symbol).catch(() => {}); }}>↗</button> : null },
   ];
 
   return (

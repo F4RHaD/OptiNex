@@ -254,32 +254,39 @@ pub fn signal_label(call_score: f64, put_score: f64) -> crate::dto::SignalKind {
 }
 
 /// Persian digit conversion for evidence lines (خوانایی اعداد فارسی در UI).
+/// Large values keep 0 decimals; small ratios keep 2 ("۲.۱۰×") — mirrors the JS faFixed.
 fn fa_num(x: f64) -> String {
-    // Rust has no `,` grouping in format strings — group manually with a thin separator.
-    let rounded = format!("{:.0}", x);
-    let grouped = group_thousands(&rounded);
-    grouped
-        .chars()
-        .map(|c| match c {
-            '0' => '۰',
-            '1' => '۱',
-            '2' => '۲',
-            '3' => '۳',
-            '4' => '۴',
-            '5' => '۵',
-            '6' => '۶',
-            '7' => '۷',
-            '8' => '۸',
-            '9' => '۹',
-            _ => c,
-        })
-        .collect()
+    let a = x.abs();
+    let sign = if x < 0.0 { "−" } else { "" };
+    let body = if a >= 1000.0 {
+        // Rust has no `,` grouping in format strings — group manually with a thin separator.
+        group_thousands(&format!("{:.0}", a))
+    } else {
+        format!("{:.2}", a)
+    };
+    let persian: String = body.chars().map(persian_digit).collect();
+    format!("{sign}{persian}")
 }
 
-/// Insert Persian thousands separators into a plain integer string (RTL-safe: "۱۲٬۳۴۵").
+fn persian_digit(c: char) -> char {
+    match c {
+        '0' => '۰',
+        '1' => '۱',
+        '2' => '۲',
+        '3' => '۳',
+        '4' => '۴',
+        '5' => '۵',
+        '6' => '۶',
+        '7' => '۷',
+        '8' => '۸',
+        '9' => '۹',
+        _ => c,
+    }
+}
+
+/// Insert thousands separators into a plain ASCII-digit integer string ("1234567" → "1٬234٬567").
 fn group_thousands(s: &str) -> String {
-    let neg = s.starts_with('-');
-    let digits: String = s.trim_start_matches('-').chars().filter(|c| c.is_ascii_digit()).collect();
+    let digits: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
     let mut out = String::new();
     let n = digits.len();
     for (i, c) in digits.chars().enumerate() {
@@ -291,7 +298,7 @@ fn group_thousands(s: &str) -> String {
     if out.is_empty() {
         out.push('0');
     }
-    format!("{}{}", if neg { "−" } else { "" }, out)
+    out
 }
 
 /// Toman → human scale (میلیارد/میلیون تومان) for evidence lines.
@@ -418,4 +425,68 @@ pub fn reasons(
     }
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fa_num_groups_and_persianizes() {
+        assert_eq!(fa_num(1_234_567.0), "۱٬۲۳۴٬۵۶۷");
+        assert_eq!(fa_num(2.1), "۲.۱۰");
+        assert_eq!(fa_num(0.0), "۰.۰۰");
+    }
+
+    #[test]
+    fn fa_num_keeps_decimal_for_billions() {
+        // 2.5B must render as "۲.۵۰", not "۳" — regression: old code rounded it.
+        assert_eq!(fa_num(2.5), "۲.۵۰");
+        assert_eq!(fa_num(2.5e9 / 1e9), "۲.۵۰");
+    }
+
+    #[test]
+    fn reasons_buy_queue_building() {
+        let r = reasons(
+            1_500_000.0, 0.0, &[1_000_000.0, 1_000_000.0], &[], 2.5e9, 2e10, 1e10, 1.8, 1.9,
+            FlowSide::Individual,
+        );
+        assert!(r.iter().any(|x| x.contains("در حال تقویت")));
+        assert!(r.iter().any(|x| x.contains("ورود حقیقی")));
+        assert!(r.iter().any(|x| x.contains("۲.۵۰ میلیارد تومان")));
+        assert!(r.iter().any(|x| x.contains("سرانه خریدار")));
+    }
+
+    #[test]
+    fn reasons_buy_queue_draining() {
+        let r = reasons(
+            500_000.0, 0.0, &[1_000_000.0, 1_000_000.0], &[], 0.0, 1e10, 1e10, 1.0, 1.0,
+            FlowSide::Individual,
+        );
+        assert!(r.iter().any(|x| x.contains("در حال جمع‌شدن")));
+    }
+
+    #[test]
+    fn reasons_sell_queue_heavy() {
+        let r = reasons(
+            0.0, 2_200_000.0, &[], &[1_000_000.0, 1_000_000.0], -2.5e9, 1e10, 1e10, 0.5, 0.6,
+            FlowSide::Individual,
+        );
+        assert!(r.iter().any(|x| x.contains("در حال سنگین‌شدن")));
+        assert!(r.iter().any(|x| x.contains("خروج حقیقی")));
+        assert!(r.iter().any(|x| x.contains("سرانه فروشنده")));
+    }
+
+    #[test]
+    fn reasons_quiet_stock_stays_quiet() {
+        let r = reasons(0.0, 0.0, &[], &[], 0.0, 1e10, 1e10, 1.0, 1.0, FlowSide::Individual);
+        assert!(r.is_empty());
+    }
+
+    #[test]
+    fn reasons_flow_decimal_survives() {
+        // 2.5e9 → "۲.۵۰ میلیارد تومان" (decimal preserved end-to-end).
+        let r = reasons(0.0, 0.0, &[], &[], 2.5e9, 2e10, 1e10, 1.0, 1.0, FlowSide::Combined);
+        assert!(r.iter().any(|x| x.contains("۲.۵۰ میلیارد تومان")), "{r:?}");
+    }
 }

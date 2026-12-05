@@ -71,7 +71,7 @@ export const DetailsPanel: React.FC<{
   return (
     <div className="details" dir="rtl">
       <div className="dhead">
-        <div>
+        <div className="dtitles">
           <b className="dsym">{row.symbol || "—"}</b>
           <span className="muted">{row.name}</span>
         </div>
@@ -123,7 +123,7 @@ export const DetailsPanel: React.FC<{
               <td>{o.moneyness}</td>
               <td className="num">{faMoney(o.day_value_toman)}</td>
               <td className="num">{toFa(o.days_to_expiry)} روز</td>
-              <td>{o.isin ? <button className="mini" onClick={() => openChart(o.isin, o.symbol).catch(() => {})}>نمودار ↗</button> : null}</td>
+              <td>{o.isin ? <button className="mini" onClick={(e) => { e.stopPropagation(); openChart(o.isin, o.symbol).catch(() => {}); }}>نمودار ↗</button> : null}</td>
             </tr>
           ))}
           {mine.length === 0 && (

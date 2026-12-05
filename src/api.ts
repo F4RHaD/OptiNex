@@ -1,5 +1,8 @@
 // Backend bridge: waits for the lazy-loaded invoke instead of racing it.
+// Dev mock: append ?mock=1 to the page URL to render a fake RadarUpdate
+// (layout/UX verification without TSETMC access). Never active by default.
 import type { RadarUpdate, Settings } from "./types";
+import { MOCK_SETTINGS, MOCK_UPDATE } from "./mock";
 
 declare global {
   interface Window {
@@ -7,7 +10,12 @@ declare global {
   }
 }
 
+const mockMode =
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("mock") === "1";
+
 const hasTauri =
+  !mockMode &&
   typeof window !== "undefined" &&
   (window.__TAURI__ !== undefined || window.location.protocol === "tauri:" || window.location.hostname === "tauri.localhost");
 
@@ -34,15 +42,19 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 }
 
 export async function getDashboard(): Promise<RadarUpdate> {
+  if (mockMode) return MOCK_UPDATE;
   return call<RadarUpdate>("get_dashboard");
 }
 export async function getSettings(): Promise<Settings> {
+  if (mockMode) return MOCK_SETTINGS;
   return call<Settings>("get_settings");
 }
 export async function saveSettings(s: Settings): Promise<Settings> {
+  if (mockMode) return s;
   return call<Settings>("set_settings", { settings: s });
 }
 export async function triggerRefresh(): Promise<void> {
+  if (mockMode) return;
   await call<void>("trigger_refresh");
 }
 
@@ -58,4 +70,4 @@ export async function openChart(isin: string, symbol: string): Promise<void> {
   }
 }
 
-export { hasTauri };
+export { hasTauri, mockMode };
