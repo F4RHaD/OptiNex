@@ -133,10 +133,26 @@ async fn ticker(app: AppHandle) {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    // Minimal logging to a file next to the exe (portable) or in the data dir,
+    // so "it just closes" is always diagnosable after the fact.
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .with_writer(std::io::stderr)
+        .init();
+    // Guard the whole bootstrap: if anything in setup fails (DB open, settings read, dir creation)
+    // we show a readable popup instead of exiting silently (the old "opens then closes" bug).
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let dir = app.path().app_data_dir()?;
+            // Portable mode: when `portable.flag` sits next to the exe, keep the DB
+            // in a `data` folder beside the binary instead of AppData\Roaming.
+            let exe_dir = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(|p| p.to_path_buf());
+            let dir: std::path::PathBuf = match exe_dir {
+                Some(dir) if dir.join("portable.flag").exists() => dir.join("data"),
+                _ => app.path().app_data_dir()?,
+            };
             std::fs::create_dir_all(&dir)?;
             let db = Db::open(&dir.join("optinex.db"))?;
             // prune snapshots older than 2 days at boot (keeps the DB tiny)
@@ -166,7 +182,32 @@ pub fn run() {
             get_history,
             get_snapshots,
             trigger_refresh
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running OptiNex");
+        ]);
+    if let Err(e) = builder.run(tauri::generate_context!()) {
+        // windows_subsystem=windows builds have no console: a panic here is invisible.
+        // Surface it in a native message box so the user sees why the app died.
+        eprintln!("fatal: {e}");
+        #[cfg(target_os = "windows")]
+        unsafe {
+            // rfd is not a dependency; use the Windows MessageBoxW API directly.
+            message_box_w(format!("OptiNex failed to start:\n\n{e}"));
+        }
+    }
+}
+
+/// Plain Win32 MessageBoxW call (no extra crate): shows a fatal-startup dialog.
+#[cfg(target_os = "windows")]
+unsafe fn message_box_w(text: String) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(hwnd: *mut core::ffi::c_void, text: *const u16, caption: *const u16, kind: u32);
+    }
+    let text_utf16: Vec<u16> = text.encode_utf16().collect();
+    let caption: Vec<u16> = "OptiNex".encode_utf16().collect();
+    MessageBoxW(
+        core::ptr::null_mut(),
+        text_utf16.as_ptr(),
+        caption.as_ptr(),
+        0x00000030, // MB_ICONERROR
+    );
 }

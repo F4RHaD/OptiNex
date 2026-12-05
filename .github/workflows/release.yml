@@ -44,11 +44,44 @@ jobs:
           releaseBody: |
             OptiNex — رادار هوشمند اختیار معامله (Tauri v2 / Rust + React RTL)
 
-            **نصاب ویندوز:**
-            - `OptiNex_x.y.z_x64-setup.exe` — نصاب NSIS (پیشنهادی)
+            **فایل‌های نسخه:**
+            - `OptiNex_x.y.z_x64-portable.zip` — نسخه پرتابل (بدون نصب، تک‌پوشه)
+            - `OptiNex_x.y.z_x64-setup.exe` — نصاب NSIS (انتخاب محل نصب)
             - `OptiNex_x.y.z_x64_en-US.msi` — نصاب MSI
+
+            **پرتابل:** زیپ را باز کن، `OptiNex.exe` را اجرا کن — بدون نصب، بدون نیاز به دسترسی مدیر. داده‌ها در پوشه `data` کنار خود exe ذخیره می‌شوند؛ کل پوشه را جابه‌جا کن، همه‌چیز با خودش می‌آید.
 
             پیش‌نیاز: WebView2 Runtime (در ویندوز ۱۰/۱۱ پیش‌فرض نصب است).
             فایل‌ها Unsigned هستند؛ در صورت هشدار SmartScreen روی «Run anyway» کلیک کن.
           releaseDraft: false
           prerelease: false
+
+      # ── Portable zip: raw exe + portable flag, packed next to the installers ──
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          $ver = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $exe = Get-ChildItem -Path "src-tauri/target/release/OptiNex.exe"
+          $staging = "portable/OptiNex"
+          New-Item -ItemType Directory -Force -Path $staging | Out-Null
+          Copy-Item $exe.FullName "$staging/OptiNex.exe"
+          New-Item -ItemType File -Path "$staging/portable.flag" | Out-Null
+          Compress-Archive -Path "portable/OptiNex" -DestinationPath "OptiNex_${ver}_x64-portable.zip" -Force
+          Remove-Item -Recurse -Force portable
+          "PORTABLE_VER=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Verify portable zip
+        shell: pwsh
+        run: |
+          $zip = "OptiNex_${env:PORTABLE_VER}_x64-portable.zip"
+          $size = (Get-Item $zip).Length
+          if ($size -lt 1000000) { throw "portable zip suspiciously small: $size" }
+          "portable zip size: {0:N0} bytes" -f $size
+
+      - name: Upload portable zip to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.PORTABLE_VER }}
+          files: OptiNex_${{ env.PORTABLE_VER }}_x64-portable.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
