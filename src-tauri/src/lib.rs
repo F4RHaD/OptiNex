@@ -148,7 +148,7 @@ pub fn run() {
             // in a `data` folder beside the binary instead of AppData\Roaming.
             let exe_dir = std::env::current_exe()
                 .ok()
-                .and_then(|p| p.parent().map(|p| p.to_path_buf());
+                .and_then(|p| p.parent().map(|p| p.to_path_buf()));
             let dir: std::path::PathBuf = match exe_dir {
                 Some(dir) if dir.join("portable.flag").exists() => dir.join("data"),
                 _ => app.path().app_data_dir()?,
