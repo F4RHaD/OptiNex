@@ -236,7 +236,8 @@ impl Db {
     pub fn kv_get(&self, key: &str) -> rusqlite::Result<Option<String>> {
         // query_row errors with QueryReturnedNoRows when the key is missing (first run);
         // treat that as None instead of aborting the whole app setup.
-        let mut stmt = self.conn.lock().prepare("SELECT value FROM kv WHERE key = ?1")?;
+        let conn = self.conn.lock();
+        let mut stmt = conn.prepare("SELECT value FROM kv WHERE key = ?1")?;
         let mut rows = stmt.query(params![key])?;
         Ok(match rows.next()? {
             Some(row) => Some(row.get(0)?),
