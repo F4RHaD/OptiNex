@@ -1,0 +1,54 @@
+name: Release OptiNex
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows-release:
+    permissions:
+      contents: write
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build & Release (NSIS + MSI)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'OptiNex v__VERSION__'
+          releaseBody: |
+            OptiNex — رادار هوشمند اختیار معامله (Tauri v2 / Rust + React RTL)
+
+            **نصاب ویندوز:**
+            - `OptiNex_x.y.z_x64-setup.exe` — نصاب NSIS (پیشنهادی)
+            - `OptiNex_x.y.z_x64_en-US.msi` — نصاب MSI
+
+            پیش‌نیاز: WebView2 Runtime (در ویندوز ۱۰/۱۱ پیش‌فرض نصب است).
+            فایل‌ها Unsigned هستند؛ در صورت هشدار SmartScreen روی «Run anyway» کلیک کن.
+          releaseDraft: false
+          prerelease: false
